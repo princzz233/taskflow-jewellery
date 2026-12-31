@@ -26,9 +26,4 @@ targets:
         options:
           all: true
 
-  $dart:
-    generate:
-      - freezed
-      - json_serializable
-      - hive_generator
-      - riverpod_generator
+ 
