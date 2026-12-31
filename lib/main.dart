@@ -94,6 +94,24 @@ class _SparklesState extends State<Sparkles> {
       );
 }
 
+Widget avatar(String? photo, String name) => CircleAvatar(
+      backgroundColor: rose,
+      foregroundColor: Colors.white,
+      backgroundImage: photo == null ? null : MemoryImage(base64Decode(photo)),
+      child: photo == null ? Text(name.isEmpty ? '?' : name[0].toUpperCase()) : null,
+    );
+
+Widget field(TextEditingController c, String label, {bool hide = false}) => Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: TextField(controller: c, obscureText: hide, decoration: InputDecoration(labelText: label)),
+    );
+
+void open(BuildContext context, Widget page) => Navigator.pushReplacement(
+    context, MaterialPageRoute(builder: (_) => page));
+
+void say(BuildContext context, String text) =>
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+
 class Login extends StatefulWidget {
   const Login({super.key});
   @override
