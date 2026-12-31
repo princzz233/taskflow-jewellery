@@ -7,6 +7,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 const blush = Color(0xFFF8E8E8);
 const ink = Color(0xFF111111);
 const rose = Color(0xFFB9878C);
+const champagne = Color(0xFFD9B978);
+const paper = Color(0xFFFBF8F6);
+final edge = RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(20), side: const BorderSide(color: Color(0xFFEFE4E1)));
+OutlineInputBorder ring(Color c) =>
+    OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: c));
 
 // Demo data: saved only on this device, passwords are not protected.
 Map<String, dynamic> db = {'staff': [], 'tasks': [], 'notes': []};
@@ -34,9 +40,21 @@ Future<void> main() async {
     debugShowCheckedModeBanner: false,
     theme: ThemeData(
       colorScheme: ColorScheme.fromSeed(seedColor: rose).copyWith(primary: ink),
-      scaffoldBackgroundColor: blush,
-      appBarTheme: const AppBarTheme(backgroundColor: blush, foregroundColor: ink),
-      inputDecorationTheme: const InputDecorationTheme(filled: true, fillColor: Colors.white),
+      scaffoldBackgroundColor: paper,
+      appBarTheme: const AppBarTheme(
+        backgroundColor: paper, foregroundColor: ink, elevation: 0, scrolledUnderElevation: 0, centerTitle: true,
+        titleTextStyle: TextStyle(color: ink, fontSize: 16, letterSpacing: 3, fontWeight: FontWeight.w400),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true, fillColor: Colors.white,
+        enabledBorder: ring(const Color(0xFFEADDD9)), focusedBorder: ring(rose),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: ink, foregroundColor: Colors.white,
+          minimumSize: const Size(220, 50), textStyle: const TextStyle(letterSpacing: 1.5),
+        ),
+      ),
     ),
     home: const Login(),
   ));
@@ -164,6 +182,7 @@ class _LoginState extends State<Login> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
+        backgroundColor: blush,
         body: Sparkles(child: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(32),
@@ -302,7 +321,35 @@ class _HomeState extends State<Home> {
   Map person(String id) => staff.firstWhere((s) => s['id'] == id);
 
   Widget card(Widget child) =>
-      Card(color: Colors.white, margin: const EdgeInsets.only(bottom: 10), child: child);
+      Card(elevation: 0, shape: edge, color: Colors.white, margin: const EdgeInsets.only(bottom: 10), child: child);
+
+  Widget count(String label, int n) => Expanded(
+        child: Column(children: [
+          Text('$n', style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w300)),
+          Text(label, style: const TextStyle(color: champagne, fontSize: 11, letterSpacing: 2)),
+        ]),
+      );
+
+  Widget banner(List mine) {
+    final today = day(DateTime.now());
+    final done = mine.where((t) => t['done'] == true).length;
+    final late = mine.where((t) => t['done'] != true && '${t['due'] ?? today}'.compareTo(today) < 0).length;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 18),
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        gradient: const LinearGradient(colors: [ink, Color(0xFF3A2A2C)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+      ),
+      child: Column(children: [
+        const Icon(Icons.diamond_outlined, color: champagne),
+        const SizedBox(height: 8),
+        const Text('Crafted with care', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w300, letterSpacing: 2)),
+        const SizedBox(height: 20),
+        Row(children: [count('PENDING', mine.length - done), count('DONE', done), count('LATE', late)]),
+      ]),
+    );
+  }
 
   Widget taskTile(dynamic t) {
     final p = person(t['to']);
@@ -360,7 +407,11 @@ class _HomeState extends State<Home> {
   Widget build(BuildContext context) {
     final mine = [for (final t in tasks) if (boss || t['to'] == widget.me['id']) t];
     final pages = <List<Widget>>[
-      [for (final t in mine) taskTile(t)],
+      [
+        banner(mine),
+        for (final t in mine) taskTile(t),
+        if (mine.isEmpty) const Padding(padding: EdgeInsets.all(32), child: Center(child: Text('No tasks yet'))),
+      ],
       [
         for (final s in boss ? staff : [widget.me])
           card(ListTile(
@@ -472,11 +523,12 @@ class _GoldPageState extends State<GoldPage> {
   @override
   Widget build(BuildContext context) {
     final rate = (db['rate'] as num?)?.toDouble();
-    final gold = (double.tryParse(weight.text) ?? 0) * (rate ?? 0);
+    final used = rate ?? (world == null ? null : world! * 22 / 24);
+    final gold = (double.tryParse(weight.text) ?? 0) * (used ?? 0);
     final charge = gold * (double.tryParse(making.text) ?? 0) / 100;
     final gst = (gold + charge) * 0.03;
     return Column(children: [
-      Card(color: Colors.white, child: Column(children: [
+      Card(elevation: 0, shape: edge, color: Colors.white, child: Column(children: [
         ListTile(
           title: const Text('International gold rate (10 g)'),
           subtitle: Text('$status\nWithout import duty and GST. Not the shop rate.'),
@@ -485,7 +537,7 @@ class _GoldPageState extends State<GoldPage> {
         if (world != null) line('24K', money(world! * 10)),
         if (world != null) line('22K', money(world! * 10 * 22 / 24)),
       ])),
-      Card(color: Colors.white, child: Column(children: [
+      Card(elevation: 0, shape: edge, color: Colors.white, child: Column(children: [
         line("Today's shop rate (1 g)", rate == null ? 'Not set' : money(rate)),
         if (widget.boss) number(shop, 'Set shop rate per gram'),
         if (widget.boss)
@@ -499,8 +551,8 @@ class _GoldPageState extends State<GoldPage> {
             child: const Text('Save rate'),
           ),
       ])),
-      Card(color: Colors.white, child: Column(children: [
-        const ListTile(title: Text('Price estimate'), subtitle: Text('Uses the shop rate. Stones not included.')),
+      Card(elevation: 0, shape: edge, color: Colors.white, child: Column(children: [
+        const ListTile(title: Text('Price estimate'), subtitle: Text(rate == null ? 'Shop rate not set, so using international 22K. Actual price will be higher.' : 'Uses the shop rate. Stones not included.')),
         number(weight, 'Gold weight in grams'),
         number(making, 'Making charge %'),
         line('Gold', money(gold)),
