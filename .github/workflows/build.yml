@@ -20,7 +20,7 @@ jobs:
           flutter-version: '3.24.0'
           channel: 'stable'
       - run: flutter create . --platforms=android --project-name taskflow
-      - run: sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/><application/' android/app/src/main/AndroidManifest.x
+      - run: sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/><application/' android/app/src/main/AndroidManifest.xml
       - run: sed -i -E 's/(kotlin.android" version ")[^"]+/\11.9.24/' android/settings.gradle
       - run: sed -i 's/flutter.compileSdkVersion/35/' android/app/build.gradle
       - run: sed -i -E 's/(com.android.application" version ")[^"]+/\18.3.0/' android/settings.gradle
