@@ -1,0 +1,34 @@
+targets:
+  $default:
+    builders:
+      freezed:
+        enabled: true
+        options:
+          generate_to_string: true
+          generate_copy_with: true
+          generate_equals: true
+          generate_hash_code: true
+          generate_json: true
+      json_serializable:
+        enabled: true
+        options:
+          any_map: true
+          checked: true
+          create_factory: true
+          create_to_json: true
+          explicit_to_json: true
+          field_rename: none
+          generic_argument_factories: true
+      hive_generator:
+        enabled: true
+      riverpod_generator:
+        enabled: true
+        options:
+          all: true
+
+  $dart:
+    generate:
+      - freezed
+      - json_serializable
+      - hive_generator
+      - riverpod_generator
