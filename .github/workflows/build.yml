@@ -4,11 +4,6 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-  release:
-    types: [published]
-
-permissions:
-  contents: write
 
 jobs:
   build-android:
@@ -16,14 +11,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.24.0'
           channel: 'stable'
       - run: flutter create . --platforms=android --project-name taskflow
       - run: flutter pub get
-      - run: flutter pub run build_runner build --delete-conflicting-outputs
-      - run: flutter build apk --release --split-per-abi
+      - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
         with:
           name: android-apk
@@ -31,7 +29,7 @@ jobs:
 
   build-windows:
     name: Build Windows Installer
-    runs-on: windows-latest
+    runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -40,13 +38,11 @@ jobs:
           channel: 'stable'
       - run: flutter create . --platforms=windows --project-name taskflow
       - run: flutter pub get
-      - run: flutter pub run build_runner build --delete-conflicting-outputs
       - run: flutter build windows --release
-      - run: Compress-Archive -Path "build\windows\x64\runner\Release\*" -DestinationPath "taskflow-windows.zip" -Force
       - uses: actions/upload-artifact@v4
         with:
-          name: windows-installer
-          path: taskflow-windows.zip
+          name: windows-app
+          path: build/windows/x64/runner/Release
 
   build-macos:
     name: Build macOS DMG
@@ -59,7 +55,6 @@ jobs:
           channel: 'stable'
       - run: flutter create . --platforms=macos --project-name taskflow
       - run: flutter pub get
-      - run: flutter pub run build_runner build --delete-conflicting-outputs
       - run: flutter build macos --release
       - run: hdiutil create -volname "TaskFlow" -srcfolder "build/macos/Build/Products/Release/taskflow.app" -ov -format UDZO taskflow-macos.dmg
       - uses: actions/upload-artifact@v4
@@ -78,7 +73,6 @@ jobs:
           channel: 'stable'
       - run: flutter create . --platforms=web --project-name taskflow
       - run: flutter pub get
-      - run: flutter pub run build_runner build --delete-conflicting-outputs
       - run: flutter build web --release --base-href "/taskflow/"
       - uses: actions/upload-artifact@v4
         with:
