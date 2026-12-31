@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -14,6 +15,15 @@ List get tasks => db['tasks'];
 List get notes => db['notes'];
 Future<void> save() async =>
     (await SharedPreferences.getInstance()).setString('charu', jsonEncode(db));
+
+const stages = ['Design', 'CAD', 'Casting', 'Stone setting', 'Polish', 'Ready'];
+String day(DateTime d) => d.toIso8601String().substring(0, 10);
+
+Future<String?> pickPhoto() async {
+  final x = await ImagePicker()
+      .pickImage(source: ImageSource.gallery, maxWidth: 600, imageQuality: 60);
+  return x == null ? null : base64Encode(await x.readAsBytes());
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -122,11 +132,8 @@ class _LoginState extends State<Login> {
   String? photo;
 
   Future<void> pick() async {
-    final x = await ImagePicker()
-        .pickImage(source: ImageSource.gallery, maxWidth: 300, imageQuality: 70);
-    if (x == null) return;
-    final bytes = await x.readAsBytes();
-    if (mounted) setState(() => photo = base64Encode(bytes));
+    final p = await pickPhoto();
+    if (p != null && mounted) setState(() => photo = p);
   }
 
   Future<void> submit() async {
@@ -146,7 +153,7 @@ class _LoginState extends State<Login> {
       notes.insert(0, '${me['name']} joined the team');
       await save();
       if (mounted) open(context, Home(me: me));
-    } else if (user == 'manager' && pass.text == '1234') {
+    } else if (user == 'manager' && pass.text == (db['boss'] ?? '1234')) {
       open(context, const Home());
     } else {
       final found = staff.where((s) => s['id'] == user && s['pass'] == pass.text);
@@ -200,27 +207,95 @@ class _HomeState extends State<Home> {
   Future<void> addTask() async {
     if (staff.isEmpty) return say(context, 'First ask a staff member to create an account');
     final title = TextEditingController();
-    String to = staff.first['id'];
+    String to = staff.first['id'], priority = 'Medium';
+    String? design;
+    var due = DateTime.now();
     final ok = await showDialog<bool>(
       context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Assign task'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          field(title, 'Task'),
-          DropdownButtonFormField<String>(
-            value: to,
-            items: [
-              for (final s in staff)
-                DropdownMenuItem<String>(value: s['id'], child: Text(s['name']))
-            ],
-            onChanged: (v) => to = v!,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => AlertDialog(
+          title: const Text('Assign task'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              field(title, 'Task or order'),
+              DropdownButtonFormField<String>(
+                value: to,
+                decoration: const InputDecoration(labelText: 'Staff'),
+                items: [
+                  for (final s in staff)
+                    DropdownMenuItem<String>(value: s['id'], child: Text(s['name']))
+                ],
+                onChanged: (v) => to = v!,
+              ),
+              DropdownButtonFormField<String>(
+                value: priority,
+                decoration: const InputDecoration(labelText: 'Priority'),
+                items: [
+                  for (final p in ['Low', 'Medium', 'High'])
+                    DropdownMenuItem(value: p, child: Text(p))
+                ],
+                onChanged: (v) => priority = v!,
+              ),
+              TextButton.icon(
+                icon: const Icon(Icons.calendar_today),
+                label: Text('Due ${day(due)}'),
+                onPressed: () async {
+                  final d = await showDatePicker(
+                      context: c, initialDate: due, firstDate: DateTime(2026), lastDate: DateTime(2035));
+                  if (d != null) set(() => due = d);
+                },
+              ),
+              TextButton.icon(
+                icon: const Icon(Icons.image_outlined),
+                label: Text(design == null ? 'Add design photo' : 'Photo added'),
+                onPressed: () async {
+                  final p = await pickPhoto();
+                  if (p != null) set(() => design = p);
+                },
+              ),
+            ]),
           ),
-        ]),
-        actions: [FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Assign'))],
+          actions: [FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Assign'))],
+        ),
       ),
     );
     if (ok != true || title.text.trim().isEmpty || !mounted) return;
-    setState(() => tasks.insert(0, {'title': title.text.trim(), 'to': to, 'done': false}));
+    setState(() => tasks.insert(0, {
+          'title': title.text.trim(), 'to': to, 'done': false,
+          'priority': priority, 'due': day(due), 'design': design, 'stage': stages.first,
+        }));
+    save();
+  }
+
+  // Changes the manager password (target null) or one staff member's password.
+  Future<void> setPassword(dynamic target) async {
+    final next = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('New password for ${target == null ? 'Manager' : target['name']}'),
+        content: field(next, 'New password', hide: true),
+        actions: [FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Save'))],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    if (next.text.length < 4) return say(context, 'Use 4 or more characters');
+    if (target == null) {
+      db['boss'] = next.text;
+    } else {
+      target['pass'] = next.text;
+    }
+    await save();
+    if (mounted) say(context, 'Password changed');
+  }
+
+  void attend(String word) {
+    final now = DateTime.now();
+    final time = '${now.hour}:${now.minute.toString().padLeft(2, '0')}';
+    setState(() {
+      widget.me['status'] = '$word $time, ${day(now)}';
+      notes.insert(0, '${widget.me['name']} ${widget.me['status']}');
+    });
     save();
   }
 
@@ -231,19 +306,54 @@ class _HomeState extends State<Home> {
 
   Widget taskTile(dynamic t) {
     final p = person(t['to']);
-    return card(CheckboxListTile(
-      value: t['done'],
-      secondary: avatar(p['photo'], p['name']),
-      title: Text(t['title']),
-      subtitle: Text('${p['name']} · ${t['done'] ? 'Done' : 'Pending'}'),
-      onChanged: (v) {
-        setState(() {
-          t['done'] = v;
-          if (!boss && v == true) notes.insert(0, '${p['name']} completed: ${t['title']}');
-        });
-        save();
-      },
-    ));
+    final String due = t['due'] ?? day(DateTime.now());
+    final late = t['done'] != true && due.compareTo(day(DateTime.now())) < 0;
+    return card(Column(children: [
+      CheckboxListTile(
+        value: t['done'],
+        secondary: avatar(p['photo'], p['name']),
+        title: Text(t['title']),
+        subtitle: Text(
+          '${p['name']} · ${t['priority'] ?? 'Medium'} · ${late ? 'LATE ' : 'Due '}$due',
+          style: TextStyle(color: late ? Colors.red : Colors.black54),
+        ),
+        onChanged: (v) {
+          setState(() {
+            t['done'] = v;
+            if (!boss && v == true) notes.insert(0, '${p['name']} completed: ${t['title']}');
+          });
+          save();
+        },
+      ),
+      Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        DropdownButton<String>(
+          value: t['stage'] ?? stages.first,
+          items: [for (final x in stages) DropdownMenuItem(value: x, child: Text(x))],
+          onChanged: (v) {
+            setState(() {
+              t['stage'] = v;
+              if (!boss) notes.insert(0, '${p['name']}: ${t['title']} is now at $v');
+            });
+            save();
+          },
+        ),
+        if (t['design'] != null)
+          IconButton(
+            icon: const Icon(Icons.image_outlined),
+            onPressed: () => showDialog(
+                context: context,
+                builder: (_) => Dialog(child: Image.memory(base64Decode(t['design'])))),
+          ),
+        if (boss)
+          IconButton(
+            icon: const Icon(Icons.delete_outline),
+            onPressed: () {
+              setState(() => tasks.remove(t));
+              save();
+            },
+          ),
+      ]),
+    ]));
   }
 
   @override
@@ -256,15 +366,23 @@ class _HomeState extends State<Home> {
           card(ListTile(
             leading: avatar(s['photo'], s['name']),
             title: Text(s['name']),
-            subtitle: Text('${s['role']}'),
-          ))
+            subtitle: Text('${s['role']}\n${s['status'] ?? 'Not checked in'}'),
+            trailing: boss
+                ? IconButton(icon: const Icon(Icons.lock_reset), onPressed: () => setPassword(s))
+                : null,
+          )),
+        if (!boss) ...[
+          FilledButton(onPressed: () => attend('Checked in'), child: const Text('Check in')),
+          TextButton(onPressed: () => attend('Checked out'), child: const Text('Check out')),
+        ]
       ],
       if (boss) [for (final n in notes) card(ListTile(leading: const Icon(Icons.notifications_none), title: Text(n)))],
+      [GoldPage(boss: boss)],
     ];
     return Scaffold(
       appBar: AppBar(
         title: Text(boss ? 'CHARU · Manager' : 'Hello, ${widget.me['name']}'),
-        actions: [IconButton(icon: const Icon(Icons.logout), onPressed: () => open(context, const Login()))],
+        actions: [IconButton(icon: const Icon(Icons.key), onPressed: () => setPassword(widget.me)), IconButton(icon: const Icon(Icons.logout), onPressed: () => open(context, const Login()))],
       ),
       body: Center(
         child: SizedBox(
@@ -293,8 +411,103 @@ class _HomeState extends State<Home> {
             NavigationDestination(
               icon: Badge(isLabelVisible: notes.isNotEmpty, label: Text('${notes.length}'), child: const Icon(Icons.notifications_none)),
               label: 'Alerts'),
+          const NavigationDestination(icon: Icon(Icons.currency_rupee), label: 'Gold'),
         ],
       ),
     );
+  }
+}
+
+class GoldPage extends StatefulWidget {
+  final bool boss;
+  const GoldPage({super.key, required this.boss});
+  @override
+  State<GoldPage> createState() => _GoldPageState();
+}
+
+class _GoldPageState extends State<GoldPage> {
+  double? world; // 24K international rate, rupees per gram
+  String status = 'Loading...';
+  final weight = TextEditingController();
+  final making = TextEditingController(text: '12');
+  final shop = TextEditingController(text: '${db['rate'] ?? ''}');
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> load() async {
+    try {
+      final g = await http.get(Uri.parse('https://api.gold-api.com/price/XAU'));
+      final f = await http.get(Uri.parse('https://open.er-api.com/v6/latest/USD'));
+      final usd = (jsonDecode(g.body)['price'] as num).toDouble();
+      final inr = (jsonDecode(f.body)['rates']['INR'] as num).toDouble();
+      final now = DateTime.now();
+      if (!mounted) return;
+      setState(() {
+        world = usd * inr / 31.1035;
+        status = 'Updated ${now.hour}:${now.minute.toString().padLeft(2, '0')}';
+      });
+    } catch (_) {
+      if (mounted) setState(() => status = 'Rate not available. Check internet and refresh.');
+    }
+  }
+
+  String money(double v) => 'Rs ${v.toStringAsFixed(0)}';
+
+  Widget line(String a, String b) => ListTile(title: Text(a), trailing: Text(b, style: const TextStyle(fontSize: 16)));
+
+  Widget number(TextEditingController c, String label) => Padding(
+        padding: const EdgeInsets.all(8),
+        child: TextField(
+          controller: c,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(labelText: label),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final rate = (db['rate'] as num?)?.toDouble();
+    final gold = (double.tryParse(weight.text) ?? 0) * (rate ?? 0);
+    final charge = gold * (double.tryParse(making.text) ?? 0) / 100;
+    final gst = (gold + charge) * 0.03;
+    return Column(children: [
+      Card(color: Colors.white, child: Column(children: [
+        ListTile(
+          title: const Text('International gold rate (10 g)'),
+          subtitle: Text('$status\nWithout import duty and GST. Not the shop rate.'),
+          trailing: IconButton(icon: const Icon(Icons.refresh), onPressed: load),
+        ),
+        if (world != null) line('24K', money(world! * 10)),
+        if (world != null) line('22K', money(world! * 10 * 22 / 24)),
+      ])),
+      Card(color: Colors.white, child: Column(children: [
+        line("Today's shop rate (1 g)", rate == null ? 'Not set' : money(rate)),
+        if (widget.boss) number(shop, 'Set shop rate per gram'),
+        if (widget.boss)
+          TextButton(
+            onPressed: () {
+              final v = double.tryParse(shop.text);
+              if (v == null) return;
+              setState(() => db['rate'] = v);
+              save();
+            },
+            child: const Text('Save rate'),
+          ),
+      ])),
+      Card(color: Colors.white, child: Column(children: [
+        const ListTile(title: Text('Price estimate'), subtitle: Text('Uses the shop rate. Stones not included.')),
+        number(weight, 'Gold weight in grams'),
+        number(making, 'Making charge %'),
+        line('Gold', money(gold)),
+        line('Making', money(charge)),
+        line('GST 3%', money(gst)),
+        line('Total', money(gold + charge + gst)),
+      ])),
+    ]);
   }
 }
