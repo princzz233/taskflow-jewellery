@@ -552,7 +552,7 @@ class _GoldPageState extends State<GoldPage> {
           ),
       ])),
       Card(elevation: 0, shape: edge, color: Colors.white, child: Column(children: [
-        const ListTile(title: Text('Price estimate'), subtitle: Text(rate == null ? 'Shop rate not set, so using international 22K. Actual price will be higher.' : 'Uses the shop rate. Stones not included.')),
+        ListTile(title: const Text('Price estimate'), subtitle: Text(rate == null ? 'Shop rate not set, so using international 22K. Actual price will be higher.' : 'Uses the shop rate. Stones not included.')),
         number(weight, 'Gold weight in grams'),
         number(making, 'Making charge %'),
         line('Gold', money(gold)),
