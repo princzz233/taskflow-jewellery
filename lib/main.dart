@@ -1,299 +1,246 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-const navy = Color(0xFF0F1E46);
-const gold = Color(0xFFC9A24B);
-const cream = Color(0xFFFAF7F0);
+const blush = Color(0xFFF8E8E8);
+const ink = Color(0xFF111111);
+const rose = Color(0xFFB9878C);
 
-void main() => runApp(MaterialApp(
-      title: 'TaskFlow Jewellery',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: navy, secondary: gold),
-        scaffoldBackgroundColor: cream,
-        appBarTheme: const AppBarTheme(backgroundColor: navy, foregroundColor: gold),
-      ),
-      home: const LoginPage(),
-    ));
+// Demo data: saved only on this device, passwords are not protected.
+Map<String, dynamic> db = {'staff': [], 'tasks': [], 'notes': []};
+List get staff => db['staff'];
+List get tasks => db['tasks'];
+List get notes => db['notes'];
+Future<void> save() async =>
+    (await SharedPreferences.getInstance()).setString('charu', jsonEncode(db));
 
-class LoginPage extends StatefulWidget {
-  const LoginPage({super.key});
-  @override
-  State<LoginPage> createState() => _LoginPageState();
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final raw = (await SharedPreferences.getInstance()).getString('charu');
+  if (raw != null) db = jsonDecode(raw);
+  runApp(MaterialApp(
+    title: 'Charu Jewels',
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData(
+      colorScheme: ColorScheme.fromSeed(seedColor: rose).copyWith(primary: ink),
+      scaffoldBackgroundColor: blush,
+      appBarTheme: const AppBarTheme(backgroundColor: blush, foregroundColor: ink),
+      inputDecorationTheme: const InputDecorationTheme(filled: true, fillColor: Colors.white),
+    ),
+    home: const Login(),
+  ));
 }
 
-class _LoginPageState extends State<LoginPage> {
-  final _user = TextEditingController();
-  final _pin = TextEditingController();
-  String? _error;
+Widget brand() => const Column(mainAxisSize: MainAxisSize.min, children: [
+      Icon(Icons.diamond_outlined, size: 40, color: ink),
+      Text('CHARU', style: TextStyle(fontSize: 34, letterSpacing: 12, fontWeight: FontWeight.w300)),
+      Text('JEWELS', style: TextStyle(fontSize: 12, letterSpacing: 8)),
+    ]);
 
-  // Demo login only. This is not real security.
-  void _login() {
-    if (_user.text.trim().toLowerCase() == 'manager' && _pin.text == '1234') {
-      Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const HomePage()));
+Widget avatar(String? photo, String name) => CircleAvatar(
+      backgroundColor: rose,
+      foregroundColor: Colors.white,
+      backgroundImage: photo == null ? null : MemoryImage(base64Decode(photo)),
+      child: photo == null ? Text(name.isEmpty ? '?' : name[0].toUpperCase()) : null,
+    );
+
+Widget field(TextEditingController c, String label, {bool hide = false}) => Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: TextField(controller: c, obscureText: hide, decoration: InputDecoration(labelText: label)),
+    );
+
+void open(BuildContext context, Widget page) => Navigator.pushReplacement(
+    context, MaterialPageRoute(builder: (_) => page));
+
+void say(BuildContext context, String text) =>
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+
+class Login extends StatefulWidget {
+  const Login({super.key});
+  @override
+  State<Login> createState() => _LoginState();
+}
+
+class _LoginState extends State<Login> {
+  final id = TextEditingController(), pass = TextEditingController();
+  final name = TextEditingController(), role = TextEditingController();
+  bool signup = false;
+  String? photo;
+
+  Future<void> pick() async {
+    final x = await ImagePicker()
+        .pickImage(source: ImageSource.gallery, maxWidth: 300, imageQuality: 70);
+    if (x == null) return;
+    final bytes = await x.readAsBytes();
+    if (mounted) setState(() => photo = base64Encode(bytes));
+  }
+
+  Future<void> submit() async {
+    final user = id.text.trim().toLowerCase();
+    if (signup) {
+      if (user.isEmpty || pass.text.length < 4 || name.text.trim().isEmpty) {
+        return say(context, 'Enter name, ID and a password of 4 or more characters');
+      }
+      if (user == 'manager' || staff.any((s) => s['id'] == user)) {
+        return say(context, 'This ID is already taken');
+      }
+      final me = {
+        'id': user, 'pass': pass.text, 'name': name.text.trim(),
+        'role': role.text.trim(), 'photo': photo,
+      };
+      staff.add(me);
+      notes.insert(0, '${me['name']} joined the team');
+      await save();
+      if (mounted) open(context, Home(me: me));
+    } else if (user == 'manager' && pass.text == '1234') {
+      open(context, const Home());
     } else {
-      setState(() => _error = 'Wrong name or PIN');
+      final found = staff.where((s) => s['id'] == user && s['pass'] == pass.text);
+      if (found.isEmpty) return say(context, 'Wrong ID or password');
+      open(context, Home(me: found.first));
     }
   }
 
   @override
-  void dispose() {
-    _user.dispose();
-    _pin.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: navy,
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 380),
-            child: Column(
-              children: [
-                const Icon(Icons.diamond_outlined, size: 72, color: gold),
+  Widget build(BuildContext context) => Scaffold(
+        body: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(32),
+            child: SizedBox(
+              width: 340,
+              child: Column(children: [
+                brand(),
+                const SizedBox(height: 32),
+                if (signup) ...[
+                  GestureDetector(onTap: pick, child: avatar(photo, '+')),
+                  TextButton(onPressed: pick, child: const Text('Add profile photo')),
+                  field(name, 'Your name'),
+                  field(role, 'Your role in the team'),
+                ],
+                field(id, 'ID'),
+                field(pass, 'Password', hide: true),
                 const SizedBox(height: 8),
-                const Text('TaskFlow Jewellery',
-                    style: TextStyle(color: gold, fontSize: 28, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 24),
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Column(
-                      children: [
-                        TextField(
-                          controller: _user,
-                          decoration: const InputDecoration(labelText: 'Name'),
-                        ),
-                        TextField(
-                          controller: _pin,
-                          obscureText: true,
-                          onSubmitted: (_) => _login(),
-                          decoration: InputDecoration(labelText: 'PIN', errorText: _error),
-                        ),
-                        const SizedBox(height: 20),
-                        SizedBox(
-                          width: double.infinity,
-                          child: FilledButton(onPressed: _login, child: const Text('Login')),
-                        ),
-                      ],
-                    ),
-                  ),
+                FilledButton(onPressed: submit, child: Text(signup ? 'Create account' : 'Sign in')),
+                TextButton(
+                  onPressed: () => setState(() => signup = !signup),
+                  child: Text(signup ? 'I already have an account' : 'New staff? Create account'),
                 ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class HomePage extends StatefulWidget {
-  const HomePage({super.key});
-  @override
-  State<HomePage> createState() => _HomePageState();
-}
-
-class _HomePageState extends State<HomePage> {
-  List<Map<String, dynamic>> _tasks = [];
-  String _filter = 'Today';
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString('tasks');
-    if (raw == null || !mounted) return;
-    setState(() => _tasks = List<Map<String, dynamic>>.from(jsonDecode(raw)));
-  }
-
-  Future<void> _save() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('tasks', jsonEncode(_tasks));
-  }
-
-  String _date(DateTime d) => d.toIso8601String().substring(0, 10);
-
-  // Today also shows older tasks that are still pending.
-  bool _isToday(Map<String, dynamic> t) {
-    final today = _date(DateTime.now());
-    final due = t['due'] as String;
-    return due == today || (due.compareTo(today) < 0 && t['done'] == false);
-  }
-
-  Color _priorityColor(String p) =>
-      p == 'High' ? Colors.red : (p == 'Medium' ? Colors.orange : Colors.green);
-
-  Future<void> _addTask() async {
-    final title = TextEditingController();
-    final staff = TextEditingController();
-    var priority = 'Medium';
-    var due = DateTime.now();
-
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialog) => AlertDialog(
-          title: const Text('New task'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(controller: title, decoration: const InputDecoration(labelText: 'Task')),
-                TextField(controller: staff, decoration: const InputDecoration(labelText: 'Staff name')),
-                DropdownButtonFormField<String>(
-                  value: priority,
-                  decoration: const InputDecoration(labelText: 'Priority'),
-                  items: ['Low', 'Medium', 'High']
-                      .map((p) => DropdownMenuItem(value: p, child: Text(p)))
-                      .toList(),
-                  onChanged: (v) => priority = v!,
-                ),
-                const SizedBox(height: 12),
-                OutlinedButton.icon(
-                  icon: const Icon(Icons.calendar_today),
-                  label: Text(_date(due)),
-                  onPressed: () async {
-                    final picked = await showDatePicker(
-                      context: context,
-                      initialDate: due,
-                      firstDate: DateTime(2025),
-                      lastDate: DateTime(2035),
-                    );
-                    if (picked != null) setDialog(() => due = picked);
-                  },
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Add')),
-          ],
-        ),
-      ),
-    );
-
-    if (ok != true || title.text.trim().isEmpty || !mounted) return;
-    setState(() => _tasks.add({
-          'title': title.text.trim(),
-          'staff': staff.text.trim(),
-          'priority': priority,
-          'due': _date(due),
-          'done': false,
-        }));
-    _save();
-  }
-
-  Widget _stat(String label, int value, IconData icon) => Expanded(
-        child: Card(
-          color: navy,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            child: Column(
-              children: [
-                Icon(icon, color: gold),
-                Text('$value',
-                    style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.bold)),
-                Text(label, style: const TextStyle(color: gold)),
-              ],
+              ]),
             ),
           ),
         ),
       );
+}
+
+class Home extends StatefulWidget {
+  final dynamic me; // null means manager
+  const Home({super.key, this.me});
+  @override
+  State<Home> createState() => _HomeState();
+}
+
+class _HomeState extends State<Home> {
+  int tab = 0;
+  bool get boss => widget.me == null;
+
+  Future<void> addTask() async {
+    if (staff.isEmpty) return say(context, 'First ask a staff member to create an account');
+    final title = TextEditingController();
+    String to = staff.first['id'];
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Assign task'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          field(title, 'Task'),
+          DropdownButtonFormField<String>(
+            value: to,
+            items: [
+              for (final s in staff)
+                DropdownMenuItem<String>(value: s['id'], child: Text(s['name']))
+            ],
+            onChanged: (v) => to = v!,
+          ),
+        ]),
+        actions: [FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Assign'))],
+      ),
+    );
+    if (ok != true || title.text.trim().isEmpty || !mounted) return;
+    setState(() => tasks.insert(0, {'title': title.text.trim(), 'to': to, 'done': false}));
+    save();
+  }
+
+  Map person(String id) => staff.firstWhere((s) => s['id'] == id);
+
+  Widget card(Widget child) =>
+      Card(color: Colors.white, margin: const EdgeInsets.only(bottom: 10), child: child);
+
+  Widget taskTile(dynamic t) {
+    final p = person(t['to']);
+    return card(CheckboxListTile(
+      value: t['done'],
+      secondary: avatar(p['photo'], p['name']),
+      title: Text(t['title']),
+      subtitle: Text('${p['name']} · ${t['done'] ? 'Done' : 'Pending'}'),
+      onChanged: (v) {
+        setState(() {
+          t['done'] = v;
+          if (!boss && v == true) notes.insert(0, '${p['name']} completed: ${t['title']}');
+        });
+        save();
+      },
+    ));
+  }
 
   @override
   Widget build(BuildContext context) {
-    final done = _tasks.where((t) => t['done'] == true).length;
-    final shown = _tasks.where((t) {
-      if (_filter == 'Today') return _isToday(t);
-      if (_filter == 'Pending') return t['done'] == false;
-      if (_filter == 'Done') return t['done'] == true;
-      return true;
-    }).toList();
-
+    final mine = [for (final t in tasks) if (boss || t['to'] == widget.me['id']) t];
+    final pages = <List<Widget>>[
+      [for (final t in mine) taskTile(t)],
+      [
+        for (final s in boss ? staff : [widget.me])
+          card(ListTile(
+            leading: avatar(s['photo'], s['name']),
+            title: Text(s['name']),
+            subtitle: Text('${s['role']}'),
+          ))
+      ],
+      if (boss) [for (final n in notes) card(ListTile(leading: const Icon(Icons.notifications_none), title: Text(n)))],
+    ];
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Dashboard'),
-        actions: [
-          IconButton(
-            tooltip: 'Logout',
-            icon: const Icon(Icons.logout),
-            onPressed: () => Navigator.of(context)
-                .pushReplacement(MaterialPageRoute(builder: (_) => const LoginPage())),
-          ),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: gold,
-        foregroundColor: navy,
-        onPressed: _addTask,
-        icon: const Icon(Icons.add),
-        label: const Text('Add task'),
+        title: Text(boss ? 'CHARU · Manager' : 'Hello, ${widget.me['name']}'),
+        actions: [IconButton(icon: const Icon(Icons.logout), onPressed: () => open(context, const Login()))],
       ),
       body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 800),
+        child: SizedBox(
+          width: 640,
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
-            children: [
-              Row(children: [
-                _stat('Total', _tasks.length, Icons.list_alt),
-                _stat('Pending', _tasks.length - done, Icons.schedule),
-                _stat('Done', done, Icons.check_circle_outline),
-              ]),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                children: ['Today', 'Pending', 'Done', 'All']
-                    .map((f) => ChoiceChip(
-                          label: Text(f),
-                          selected: _filter == f,
-                          onSelected: (_) => setState(() => _filter = f),
-                        ))
-                    .toList(),
-              ),
-              const SizedBox(height: 12),
-              if (shown.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.all(40),
-                  child: Center(child: Text('No tasks here')),
-                ),
-              ...shown.map((t) => Card(
-                    child: ListTile(
-                      leading: Checkbox(
-                        value: t['done'] as bool,
-                        onChanged: (v) {
-                          setState(() => t['done'] = v);
-                          _save();
-                        },
-                      ),
-                      title: Text(t['title'] as String),
-                      subtitle: Text(
-                        '${t['staff'] == '' ? 'No staff' : t['staff']} • ${t['due']} • ${t['priority']}',
-                        style: TextStyle(color: _priorityColor(t['priority'] as String)),
-                      ),
-                      trailing: IconButton(
-                        icon: const Icon(Icons.delete_outline),
-                        onPressed: () {
-                          setState(() => _tasks.remove(t));
-                          _save();
-                        },
-                      ),
-                    ),
-                  )),
-            ],
+            children: pages[tab].isEmpty
+                ? [const Padding(padding: EdgeInsets.all(48), child: Center(child: Text('Nothing here yet')))]
+                : pages[tab],
           ),
         ),
+      ),
+      floatingActionButton: boss && tab == 0
+          ? FloatingActionButton.extended(
+              backgroundColor: ink, foregroundColor: Colors.white,
+              onPressed: addTask, label: const Text('Assign task'), icon: const Icon(Icons.add))
+          : null,
+      bottomNavigationBar: NavigationBar(
+        backgroundColor: Colors.white,
+        selectedIndex: tab,
+        onDestinationSelected: (i) => setState(() => tab = i),
+        destinations: [
+          const NavigationDestination(icon: Icon(Icons.checklist), label: 'Tasks'),
+          NavigationDestination(icon: const Icon(Icons.people_outline), label: boss ? 'Team' : 'Profile'),
+          if (boss)
+            NavigationDestination(
+              icon: Badge(isLabelVisible: notes.isNotEmpty, label: Text('${notes.length}'), child: const Icon(Icons.notifications_none)),
+              label: 'Alerts'),
+        ],
       ),
     );
   }
