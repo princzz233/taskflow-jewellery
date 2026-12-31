@@ -20,6 +20,7 @@ jobs:
           flutter-version: '3.24.0'
           channel: 'stable'
       - run: flutter create . --platforms=android --project-name taskflow
+      - run: sed -i -E 's/(kotlin.android" version ")[^"]+/\11.9.24/' android/settings.gradle
       - run: flutter pub get
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
