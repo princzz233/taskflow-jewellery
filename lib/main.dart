@@ -79,63 +79,20 @@ class Sparkles extends StatefulWidget {
   State<Sparkles> createState() => _SparklesState();
 }
 
-class _SparklesState extends State<Sparkles> with SingleTickerProviderStateMixin {
-  late final AnimationController move =
-      AnimationController(vsync: this, duration: const Duration(seconds: 20))..repeat();
-  @override
-  void dispose() {
-    move.dispose();
-    super.dispose();
-  }
+class _SparklesState extends State<Sparkles> {
+  static const url = 'https://raw.githubusercontent.com/princzz233/taskflow-jewellery/main/bg.webp';
 
   @override
-  Widget build(BuildContext context) => Stack(children: [
-        Positioned.fill(child: CustomPaint(painter: DiamondPainter(move))),
-        widget.child,
-      ]);
+  Widget build(BuildContext context) => ColoredBox(
+        color: ink,
+        child: Stack(children: [
+          Positioned.fill(
+            child: Image.network(url, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+          ),
+          widget.child,
+        ]),
+      );
 }
-
-class DiamondPainter extends CustomPainter {
-  final Animation<double> t;
-  DiamondPainter(this.t) : super(repaint: t);
-  @override
-  void paint(Canvas canvas, Size size) {
-    for (var i = 0; i < 28; i++) {
-      final x = (i * 0.618 % 1) * size.width;
-      final y = ((i * 0.377 - t.value * (1 + i % 3)) % 1) * size.height;
-      final r = 3.0 + i % 5 * 1.5;
-      final glow = 0.2 + 0.5 * (((t.value * 8 + i * 0.13) % 1) - 0.5).abs();
-      final path = Path()
-        ..moveTo(x, y - r * 1.6)
-        ..lineTo(x + r, y)
-        ..lineTo(x, y + r * 1.6)
-        ..lineTo(x - r, y)
-        ..close();
-      canvas.drawPath(path, Paint()..color = rose.withOpacity(glow));
-    }
-  }
-
-  @override
-  bool shouldRepaint(DiamondPainter old) => false;
-}
-
-Widget avatar(String? photo, String name) => CircleAvatar(
-      backgroundColor: rose,
-      foregroundColor: Colors.white,
-      backgroundImage: photo == null ? null : MemoryImage(base64Decode(photo)),
-      child: photo == null ? Text(name.isEmpty ? '?' : name[0].toUpperCase()) : null,
-    );
-
-Widget field(TextEditingController c, String label, {bool hide = false}) => Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: TextField(controller: c, obscureText: hide, decoration: InputDecoration(labelText: label)),
-    );
-
-void open(BuildContext context, Widget page) => Navigator.pushReplacement(
-    context, MaterialPageRoute(builder: (_) => page));
-
-void say(BuildContext context, String text) =>
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 
 class Login extends StatefulWidget {
   const Login({super.key});
@@ -186,9 +143,11 @@ class _LoginState extends State<Login> {
         body: Sparkles(child: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(32),
-            child: SizedBox(
-              width: 340,
-              child: Column(children: [
+            child: Container(
+              width: 380,
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(color: paper.withOpacity(0.93), borderRadius: BorderRadius.circular(28)),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
                 brand(),
                 const SizedBox(height: 32),
                 if (signup) ...[
@@ -410,7 +369,7 @@ class _HomeState extends State<Home> {
       [
         banner(mine),
         for (final t in mine) taskTile(t),
-        if (mine.isEmpty) const Padding(padding: EdgeInsets.all(32), child: Center(child: Text('No tasks yet'))),
+        if (mine.isEmpty) const Padding(padding: EdgeInsets.all(32), child: Center(child: Text('No tasks yet', style: TextStyle(color: Colors.white)))),
       ],
       [
         for (final s in boss ? staff : [widget.me])
@@ -424,7 +383,7 @@ class _HomeState extends State<Home> {
           )),
         if (!boss) ...[
           FilledButton(onPressed: () => attend('Checked in'), child: const Text('Check in')),
-          TextButton(onPressed: () => attend('Checked out'), child: const Text('Check out')),
+          TextButton(style: TextButton.styleFrom(backgroundColor: Colors.white), onPressed: () => attend('Checked out'), child: const Text('Check out')),
         ]
       ],
       if (boss) [for (final n in notes) card(ListTile(leading: const Icon(Icons.notifications_none), title: Text(n)))],
@@ -435,17 +394,22 @@ class _HomeState extends State<Home> {
         title: Text(boss ? 'CHARU · Manager' : 'Hello, ${widget.me['name']}'),
         actions: [IconButton(icon: const Icon(Icons.key), onPressed: () => setPassword(widget.me)), IconButton(icon: const Icon(Icons.logout), onPressed: () => open(context, const Login()))],
       ),
-      body: Center(
+      body: DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(colors: [blush, paper, blush], begin: Alignment.topLeft, end: Alignment.bottomRight),
+        ),
+        child: Sparkles(child: Center(
         child: SizedBox(
           width: 640,
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
             children: pages[tab].isEmpty
-                ? [const Padding(padding: EdgeInsets.all(48), child: Center(child: Text('Nothing here yet')))]
+                ? [const Padding(padding: EdgeInsets.all(48), child: Center(child: Text('Nothing here yet', style: TextStyle(color: Colors.white))))]
                 : pages[tab],
           ),
         ),
       ),
+      )),
       floatingActionButton: boss && tab == 0
           ? FloatingActionButton.extended(
               backgroundColor: ink, foregroundColor: Colors.white,
