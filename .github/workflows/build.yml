@@ -20,6 +20,7 @@ jobs:
         with:
           flutter-version: '3.24.0'
           channel: 'stable'
+      - run: flutter create . --platforms=android --project-name taskflow
       - run: flutter pub get
       - run: flutter pub run build_runner build --delete-conflicting-outputs
       - run: flutter build apk --release --split-per-abi
@@ -37,6 +38,7 @@ jobs:
         with:
           flutter-version: '3.24.0'
           channel: 'stable'
+      - run: flutter create . --platforms=windows --project-name taskflow
       - run: flutter pub get
       - run: flutter pub run build_runner build --delete-conflicting-outputs
       - run: flutter build windows --release
@@ -55,6 +57,7 @@ jobs:
         with:
           flutter-version: '3.24.0'
           channel: 'stable'
+      - run: flutter create . --platforms=macos --project-name taskflow
       - run: flutter pub get
       - run: flutter pub run build_runner build --delete-conflicting-outputs
       - run: flutter build macos --release
@@ -73,6 +76,7 @@ jobs:
         with:
           flutter-version: '3.24.0'
           channel: 'stable'
+      - run: flutter create . --platforms=web --project-name taskflow
       - run: flutter pub get
       - run: flutter pub run build_runner build --delete-conflicting-outputs
       - run: flutter build web --release --base-href "/taskflow/"
