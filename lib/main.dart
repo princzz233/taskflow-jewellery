@@ -4,13 +4,15 @@ import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-const blush = Color(0xFFE9E9E9);
-const ink = Color(0xFF111111);
+const blush = Color(0xFF0A0A0A);
+const ink = Color(0xFFEDEDED);
+const black = Color(0xFF0A0A0A);
+const silver = Color(0xFFCFCFCF);
 const rose = Color(0xFF7A7A7A);
 const champagne = Color(0xFFBFC3C8);
-const paper = Color(0xFFF4F4F4);
+const paper = Color(0xFF151515);
 final edge = RoundedRectangleBorder(
-    borderRadius: BorderRadius.circular(20), side: const BorderSide(color: Color(0xFFDCDCDC)));
+    borderRadius: BorderRadius.circular(20), side: const BorderSide(color: Color(0x33FFFFFF)));
 OutlineInputBorder ring(Color c) =>
     OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: c));
 
@@ -39,19 +41,19 @@ Future<void> main() async {
     title: 'Charu Jewels',
     debugShowCheckedModeBanner: false,
     theme: ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: rose).copyWith(primary: ink),
+      colorScheme: ColorScheme.fromSeed(seedColor: rose, brightness: Brightness.dark).copyWith(primary: ink),
       scaffoldBackgroundColor: paper,
       appBarTheme: const AppBarTheme(
-        backgroundColor: paper, foregroundColor: ink, elevation: 0, scrolledUnderElevation: 0, centerTitle: true,
+        backgroundColor: Colors.transparent, foregroundColor: ink, elevation: 0, scrolledUnderElevation: 0, centerTitle: true,
         titleTextStyle: TextStyle(color: ink, fontSize: 16, letterSpacing: 3, fontWeight: FontWeight.w400),
       ),
       inputDecorationTheme: InputDecorationTheme(
-        filled: true, fillColor: Colors.white,
-        enabledBorder: ring(const Color(0xFFD4D4D4)), focusedBorder: ring(rose),
+        filled: true, fillColor: const Color(0x1AFFFFFF),
+        enabledBorder: ring(const Color(0x33FFFFFF)), focusedBorder: ring(rose),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: ink, foregroundColor: Colors.white,
+          backgroundColor: silver, foregroundColor: black,
           minimumSize: const Size(220, 50), textStyle: const TextStyle(letterSpacing: 1.5),
         ),
       ),
@@ -84,7 +86,7 @@ class _SparklesState extends State<Sparkles> {
 
   @override
   Widget build(BuildContext context) => ColoredBox(
-        color: ink,
+        color: black,
         child: Stack(children: [
           Positioned.fill(
             child: Image.network(url, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
@@ -96,7 +98,7 @@ class _SparklesState extends State<Sparkles> {
 
 Widget avatar(String? photo, String name) => CircleAvatar(
       backgroundColor: rose,
-      foregroundColor: Colors.white,
+      foregroundColor: black,
       backgroundImage: photo == null ? null : MemoryImage(base64Decode(photo)),
       child: photo == null ? Text(name.isEmpty ? '?' : name[0].toUpperCase()) : null,
     );
@@ -165,7 +167,7 @@ class _LoginState extends State<Login> {
             child: Container(
               width: 380,
               padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(color: paper.withOpacity(0.93), borderRadius: BorderRadius.circular(28)),
+              decoration: BoxDecoration(color: const Color(0xCC111111), borderRadius: BorderRadius.circular(28)),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 brand(),
                 const SizedBox(height: 32),
@@ -207,6 +209,8 @@ class Home extends StatefulWidget {
 class _HomeState extends State<Home> {
   int tab = 0;
   bool get boss => widget.me == null;
+  String filter = 'All';
+  String query = '';
 
   Future<void> addTask() async {
     if (staff.isEmpty) return say(context, 'First ask a staff member to create an account');
@@ -364,7 +368,7 @@ class _HomeState extends State<Home> {
   Map person(String id) => staff.firstWhere((s) => s['id'] == id);
 
   Widget card(Widget child) =>
-      Card(elevation: 0, shape: edge, color: Colors.white, margin: const EdgeInsets.only(bottom: 10), child: child);
+      Card(elevation: 0, shape: edge, color: const Color(0x331A1A1A), margin: const EdgeInsets.only(bottom: 10), child: child);
 
   Widget count(String label, int n) => Expanded(
         child: Column(children: [
@@ -382,7 +386,7 @@ class _HomeState extends State<Home> {
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
-        gradient: const LinearGradient(colors: [ink, Color(0xFF3A3A3A)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+        gradient: const LinearGradient(colors: [Color(0xFF1C1C1C), Color(0xFF2E2E2E)], begin: Alignment.topLeft, end: Alignment.bottomRight),
       ),
       child: Column(children: [
         const Icon(Icons.diamond_outlined, color: champagne),
@@ -405,7 +409,7 @@ class _HomeState extends State<Home> {
         title: Text(t['title']),
         subtitle: Text(
           '${p['name']} · ${t['priority'] ?? 'Medium'} · ${late ? 'LATE ' : 'Due '}$due',
-          style: TextStyle(color: late ? Colors.red : Colors.black54),
+          style: TextStyle(color: late ? Colors.redAccent : Colors.white70),
         ),
         onChanged: (v) {
           setState(() {
@@ -477,11 +481,36 @@ class _HomeState extends State<Home> {
   @override
   Widget build(BuildContext context) {
     final mine = [for (final t in tasks) if (boss || t['to'] == widget.me['id']) t];
+    final todayStr = day(DateTime.now());
+    final shown = mine.where((t) {
+      final isDone = t['done'] == true;
+      final isLate = !isDone && '${t['due'] ?? todayStr}'.compareTo(todayStr) < 0;
+      if (!'${t['title']} ${t['priority']} ${t['staff'] ?? ''}'.toLowerCase().contains(query.toLowerCase())) return false;
+      if (filter == 'Pending') return !isDone;
+      if (filter == 'Done') return isDone;
+      if (filter == 'Late') return isLate;
+      return true;
+    }).toList();
     final pages = <List<Widget>>[
       [
         banner(mine),
-        for (final t in mine) taskTile(t),
-        if (mine.isEmpty) const Padding(padding: EdgeInsets.all(32), child: Center(child: Text('No tasks yet', style: TextStyle(color: Colors.white)))),
+        TextField(
+          onChanged: (v) => setState(() => query = v),
+          decoration: const InputDecoration(hintText: 'Search task or priority', prefixIcon: Icon(Icons.search)),
+        ),
+        const SizedBox(height: 10),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final f in ['All', 'Pending', 'Done', 'Late'])
+            ChoiceChip(
+              label: Text(f),
+              selected: filter == f,
+              showCheckmark: false,
+              onSelected: (_) => setState(() => filter = f),
+            ),
+        ]),
+        const SizedBox(height: 12),
+        for (final t in shown) taskTile(t),
+        if (shown.isEmpty) const Padding(padding: EdgeInsets.all(32), child: Center(child: Text('No tasks yet', style: TextStyle(color: Colors.white)))),
       ],
       [
         for (final s in boss ? staff : [widget.me])
@@ -495,7 +524,7 @@ class _HomeState extends State<Home> {
           )),
         if (!boss) ...[
           FilledButton(onPressed: () => attend('Checked in'), child: const Text('Check in')),
-          TextButton(style: TextButton.styleFrom(backgroundColor: Colors.white), onPressed: () => attend('Checked out'), child: const Text('Check out')),
+          TextButton(style: TextButton.styleFrom(backgroundColor: Colors.transparent), onPressed: () => attend('Checked out'), child: const Text('Check out')),
         ]
       ],
       if (boss) [for (final n in notes) card(ListTile(leading: const Icon(Icons.notifications_none), title: Text(n)))],
@@ -524,11 +553,11 @@ class _HomeState extends State<Home> {
       )),
       floatingActionButton: boss && tab == 0
           ? FloatingActionButton.extended(
-              backgroundColor: ink, foregroundColor: Colors.white,
+              backgroundColor: silver, foregroundColor: black,
               onPressed: addTask, label: const Text('Assign task'), icon: const Icon(Icons.add))
           : null,
       bottomNavigationBar: NavigationBar(
-        backgroundColor: Colors.white,
+        backgroundColor: const Color(0xFF111111),
         selectedIndex: tab,
         onDestinationSelected: (i) => setState(() => tab = i),
         destinations: [
@@ -604,7 +633,7 @@ class _GoldPageState extends State<GoldPage> {
     final charge = gold * (double.tryParse(making.text) ?? 0) / 100;
     final gst = (gold + charge) * 0.03;
     return Column(children: [
-      Card(elevation: 0, shape: edge, color: Colors.white, child: Column(children: [
+      Card(elevation: 0, shape: edge, color: const Color(0x331A1A1A), child: Column(children: [
         ListTile(
           title: const Text('International gold rate (10 g)'),
           subtitle: Text('$status\nWithout import duty and GST. Not the shop rate.'),
@@ -613,7 +642,7 @@ class _GoldPageState extends State<GoldPage> {
         if (world != null) line('24K', money(world! * 10)),
         if (world != null) line('22K', money(world! * 10 * 22 / 24)),
       ])),
-      Card(elevation: 0, shape: edge, color: Colors.white, child: Column(children: [
+      Card(elevation: 0, shape: edge, color: const Color(0x331A1A1A), child: Column(children: [
         line("Today's shop rate (1 g)", rate == null ? 'Not set' : money(rate)),
         if (widget.boss) number(shop, 'Set shop rate per gram'),
         if (widget.boss)
@@ -627,7 +656,7 @@ class _GoldPageState extends State<GoldPage> {
             child: const Text('Save rate'),
           ),
       ])),
-      Card(elevation: 0, shape: edge, color: Colors.white, child: Column(children: [
+      Card(elevation: 0, shape: edge, color: const Color(0x331A1A1A), child: Column(children: [
         ListTile(title: const Text('Price estimate'), subtitle: Text(rate == null ? 'Shop rate not set, so using international 22K. Actual price will be higher.' : 'Uses the shop rate. Stones not included.')),
         number(weight, 'Gold weight in grams'),
         number(making, 'Making charge %'),
@@ -676,7 +705,7 @@ class _WelcomeState extends State<Welcome> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        backgroundColor: ink,
+        backgroundColor: black,
         body: Center(
           child: AnimatedBuilder(
             animation: c,
