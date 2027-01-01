@@ -899,6 +899,90 @@ class _HomeState extends State<Home> {
   }
 }
 
+// Indian digit grouping: 1,23,456
+String inr(double v) {
+  final n = v.round().toString();
+  if (n.length <= 3) return n;
+  var rest = n.substring(0, n.length - 3);
+  final last = n.substring(n.length - 3);
+  final parts = <String>[];
+  while (rest.length > 2) {
+    parts.insert(0, rest.substring(rest.length - 2));
+    rest = rest.substring(0, rest.length - 2);
+  }
+  if (rest.isNotEmpty) parts.insert(0, rest);
+  return '${parts.join(',')},$last';
+}
+
+// Big rupee number that counts up on open and rolls to the new value on change.
+class RollingRupee extends StatefulWidget {
+  final double value;
+  const RollingRupee({super.key, required this.value});
+  @override
+  State<RollingRupee> createState() => _RollingRupeeState();
+}
+
+class _RollingRupeeState extends State<RollingRupee> with SingleTickerProviderStateMixin {
+  late final AnimationController c =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 1800))..forward();
+  double from = 0;
+
+  @override
+  void didUpdateWidget(RollingRupee old) {
+    super.didUpdateWidget(old);
+    if (old.value != widget.value) {
+      from = old.value;
+      c.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final up = widget.value >= from;
+    final col = up ? const Color(0xFF4CAF50) : const Color(0xFFE53935);
+    return AnimatedBuilder(
+      animation: c,
+      builder: (_, __) {
+        final t = Curves.easeOutCubic.transform(c.value);
+        final v = from + (widget.value - from) * t;
+        return Container(
+          margin: const EdgeInsets.only(bottom: 16),
+          padding: const EdgeInsets.all(22),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(22),
+            gradient: const LinearGradient(colors: [Color(0xFF111111), Color(0xFF262626)]),
+          ),
+          child: Column(children: [
+            const Text('24K GOLD · PER 10 G · WITH DUTY + GST',
+                style: TextStyle(color: champagne, fontSize: 11, letterSpacing: 2)),
+            const SizedBox(height: 10),
+            Text(
+              'Rs ${inr(v)}',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 44,
+                fontWeight: FontWeight.w300,
+                shadows: [Shadow(color: col.withOpacity(0.9 * (1 - t) + 0.1), blurRadius: 24)],
+              ),
+            ),
+            const SizedBox(height: 6),
+            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Icon(up ? Icons.arrow_drop_up : Icons.arrow_drop_down, color: col),
+              Text(up ? 'Up' : 'Down', style: TextStyle(color: col)),
+            ]),
+          ]),
+        );
+      },
+    );
+  }
+}
+
 class GoldPage extends StatefulWidget {
   final bool boss;
   const GoldPage({super.key, required this.boss});
@@ -939,7 +1023,7 @@ class _GoldPageState extends State<GoldPage> {
     }
   }
 
-  String money(double v) => 'Rs ${v.toStringAsFixed(0)}';
+  String money(double v) => 'Rs ${inr(v)}';
 
   Widget line(String a, String b) => ListTile(title: Text(a), trailing: Text(b, style: const TextStyle(fontSize: 16)));
 
@@ -961,6 +1045,8 @@ class _GoldPageState extends State<GoldPage> {
     final charge = gold * (double.tryParse(making.text) ?? 0) / 100;
     final gst = (gold + charge) * 0.03;
     return Column(children: [
+      if (world != null)
+        RollingRupee(value: world! * 10 * (1 + dutyPct / 100) * 1.03),
       Card(elevation: 0, shape: edge, color: const Color(0x331A1A1A), child: Column(children: [
         ListTile(
           title: const Text('International gold rate (10 g)'),
