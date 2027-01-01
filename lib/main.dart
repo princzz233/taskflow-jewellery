@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -84,15 +85,11 @@ class Sparkles extends StatefulWidget {
 }
 
 class _SparklesState extends State<Sparkles> {
-  static const url = 'https://raw.githubusercontent.com/princzz233/taskflow-jewellery/main/bg_hd.webp';
-
   @override
   Widget build(BuildContext context) => ColoredBox(
         color: black,
         child: Stack(children: [
-          Positioned.fill(
-            child: Image.network(url, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
-          ),
+          const Positioned.fill(child: OrbBackground()),
           widget.child,
         ]),
       );
@@ -116,17 +113,18 @@ void open(BuildContext context, Widget page) => Navigator.pushReplacement(
 void say(BuildContext context, String text) =>
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 
-// A slowly rotating sphere made of dots, like the reference video.
+// A slowly rotating black-and-white dot sphere that leans toward the pointer.
 class OrbPainter extends CustomPainter {
   final Animation<double> t;
-  OrbPainter(this.t) : super(repaint: t);
+  final ValueListenable<Offset> pointer;
+  OrbPainter(this.t, this.pointer) : super(repaint: Listenable.merge([t, pointer]));
 
-  static const palette = [Color(0xFFD9B978), Colors.white, Color(0xFFBFC3C8), Color(0xFF9B7BFF)];
+  static const palette = [Colors.white, Color(0xFFDADADA), Color(0xFF9E9E9E), Color(0xFF6B6B6B)];
 
   static final List<List<double>> pts = _make();
   static List<List<double>> _make() {
     final r = <List<double>>[];
-    const n = 900;
+    const n = 1100;
     for (var i = 0; i < n; i++) {
       final y = 1 - 2 * (i + 0.5) / n;
       final rad = math.sqrt(1 - y * y);
@@ -138,11 +136,13 @@ class OrbPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final cx = size.width / 2, cy = size.height / 2;
-    final r = size.shortestSide * 0.42;
-    final a = t.value * 2 * math.pi;
+    final px = pointer.value.dx, py = pointer.value.dy;
+    final cx = size.width / 2 + px * size.width * 0.03;
+    final cy = size.height / 2 + py * size.height * 0.03;
+    final r = size.shortestSide * 0.45;
+    final a = t.value * 2 * math.pi + px * 0.6;
     final ca = math.cos(a), sa = math.sin(a);
-    const tilt = 0.35;
+    final tilt = 0.35 + py * 0.35;
     final ct = math.cos(tilt), st = math.sin(tilt);
     for (var i = 0; i < pts.length; i++) {
       final p = pts[i];
@@ -153,14 +153,46 @@ class OrbPainter extends CustomPainter {
       final depth = (z2 + 1) / 2;
       canvas.drawCircle(
         Offset(cx + x1 * r, cy + y2 * r),
-        1.0 + 1.6 * depth,
-        Paint()..color = palette[i % palette.length].withOpacity(0.2 + 0.8 * depth),
+        1.0 + 1.8 * depth,
+        Paint()..color = palette[i % palette.length].withOpacity(0.15 + 0.85 * depth),
       );
     }
   }
 
   @override
   bool shouldRepaint(OrbPainter old) => false;
+}
+
+class OrbBackground extends StatefulWidget {
+  const OrbBackground({super.key});
+  @override
+  State<OrbBackground> createState() => _OrbBackgroundState();
+}
+
+class _OrbBackgroundState extends State<OrbBackground> with SingleTickerProviderStateMixin {
+  late final AnimationController c =
+      AnimationController(vsync: this, duration: const Duration(seconds: 30))..repeat();
+  final p = ValueNotifier(Offset.zero);
+
+  @override
+  void dispose() {
+    c.dispose();
+    p.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (_, box) {
+        void track(Offset o) =>
+            p.value = Offset(o.dx / box.maxWidth * 2 - 1, o.dy / box.maxHeight * 2 - 1);
+        return MouseRegion(
+          onHover: (e) => track(e.localPosition),
+          child: GestureDetector(
+            onPanUpdate: (e) => track(e.localPosition),
+            child: CustomPaint(size: Size.infinite, painter: OrbPainter(c, p)),
+          ),
+        );
+      });
 }
 
 class Orb extends StatefulWidget {
@@ -173,10 +205,12 @@ class Orb extends StatefulWidget {
 class _OrbState extends State<Orb> with SingleTickerProviderStateMixin {
   late final AnimationController c =
       AnimationController(vsync: this, duration: const Duration(seconds: 24))..repeat();
+  final p = ValueNotifier(Offset.zero);
 
   @override
   void dispose() {
     c.dispose();
+    p.dispose();
     super.dispose();
   }
 
@@ -184,7 +218,7 @@ class _OrbState extends State<Orb> with SingleTickerProviderStateMixin {
   Widget build(BuildContext context) => SizedBox(
         width: widget.size,
         height: widget.size,
-        child: CustomPaint(painter: OrbPainter(c)),
+        child: CustomPaint(painter: OrbPainter(c, p)),
       );
 }
 
@@ -313,8 +347,6 @@ class _LoginState extends State<Login> {
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(color: const Color(0xCC111111), borderRadius: BorderRadius.circular(28)),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
-                const Orb(size: 170),
-                const SizedBox(height: 8),
                 brand(),
                 const SizedBox(height: 32),
                 if (signup) ...[
@@ -613,6 +645,7 @@ class _HomeState extends State<Home> {
             icon: const Icon(Icons.edit_outlined),
             onPressed: () => editTask(t),
           ),
+          if (boss)
           IconButton(
             icon: const Icon(Icons.delete_outline),
             onPressed: () {
