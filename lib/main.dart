@@ -61,7 +61,7 @@ Future<void> main() async {
         ),
       ),
     ),
-    home: const Login(),
+    home: const Intro(),
   ));
 }
 
@@ -290,6 +290,151 @@ class _FlipClockState extends State<FlipClock> {
       ]),
     );
   }
+}
+
+// Opening motion: glowing blobs, rings and sparks behind the words.
+class GlowPainter extends CustomPainter {
+  final double t;
+  GlowPainter(this.t);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height, m = size.shortestSide;
+    final blobs = [
+      [0.2 + 0.05 * math.sin(t * 6.28), 0.3, 0.45, const Color(0x55D9B978)],
+      [0.8, 0.75 - 0.05 * math.cos(t * 6.28), 0.5, const Color(0x33FFFFFF)],
+      [0.5 + 0.2 * math.sin(t * 6.28 * 0.5), 0.5, 0.35, const Color(0x33BFC3C8)],
+    ];
+    for (final b in blobs) {
+      canvas.drawCircle(
+        Offset((b[0] as double) * w, (b[1] as double) * h),
+        (b[2] as double) * m,
+        Paint()
+          ..color = b[3] as Color
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 70),
+      );
+    }
+    final ring = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..color = const Color(0x44FFFFFF);
+    for (var k = 0; k < 2; k++) {
+      final rr = m * (0.3 + 0.2 * k) + t * 60;
+      canvas.drawCircle(Offset(w / 2, h / 2), rr, ring..color = Color.fromRGBO(255, 255, 255, 0.25 * (1 - t)));
+    }
+    for (var i = 0; i < 12; i++) {
+      final ang = i * 0.9 + t * 6.28 * 0.3;
+      final rad = m * (0.15 + 0.05 * (i % 4));
+      final pos = Offset(w / 2 + math.cos(ang) * rad, h / 2 + math.sin(ang) * rad * 0.6);
+      canvas.drawCircle(
+        pos,
+        2.5,
+        Paint()
+          ..color = champagne.withOpacity(0.8)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(GlowPainter old) => true;
+}
+
+class Intro extends StatefulWidget {
+  const Intro({super.key});
+  @override
+  State<Intro> createState() => _IntroState();
+}
+
+class _IntroState extends State<Intro> with SingleTickerProviderStateMixin {
+  late final AnimationController c =
+      AnimationController(vsync: this, duration: const Duration(seconds: 9))..forward();
+  bool left = false;
+
+  @override
+  void initState() {
+    super.initState();
+    c.addStatusListener((st) {
+      if (st == AnimationStatus.completed) go();
+    });
+  }
+
+  void go() {
+    if (left || !mounted) return;
+    left = true;
+    Navigator.pushReplacement(
+      context,
+      PageRouteBuilder(
+        transitionDuration: const Duration(milliseconds: 700),
+        pageBuilder: (_, __, ___) => const Login(),
+        transitionsBuilder: (_, a, __, child) => FadeTransition(opacity: a, child: child),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    c.dispose();
+    super.dispose();
+  }
+
+  Widget word(String w, double start, {bool hi = false}) {
+    final f = Curves.easeOut.transform(((c.value - start) / 0.12).clamp(0.0, 1.0));
+    return Opacity(
+      opacity: f,
+      child: Transform.translate(
+        offset: Offset(0, 18 * (1 - f)),
+        child: Text(
+          w,
+          style: TextStyle(
+            fontSize: 34,
+            fontWeight: hi ? FontWeight.w700 : FontWeight.w300,
+            color: hi ? champagne : Colors.white,
+            letterSpacing: 1,
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        onTap: go,
+        child: Scaffold(
+          backgroundColor: black,
+          body: Stack(children: [
+            AnimatedBuilder(
+              animation: c,
+              builder: (_, __) => CustomPaint(size: Size.infinite, painter: GlowPainter(c.value)),
+            ),
+            Center(
+              child: AnimatedBuilder(
+                animation: c,
+                builder: (_, __) => Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 12,
+                  runSpacing: 6,
+                  children: [
+                    word('Everything', 0.05),
+                    word('starts', 0.2),
+                    word('with', 0.33),
+                    word('an', 0.45),
+                    word('idea.', 0.55, hi: true),
+                  ],
+                ),
+              ),
+            ),
+            Positioned(
+              bottom: 30,
+              right: 24,
+              child: TextButton(
+                onPressed: go,
+                child: const Text('Skip', style: TextStyle(color: Colors.white54)),
+              ),
+            ),
+          ]),
+        ),
+      );
 }
 
 class Login extends StatefulWidget {
