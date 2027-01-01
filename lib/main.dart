@@ -295,6 +295,64 @@ class _HomeState extends State<Home> {
     save();
   }
 
+  Future<void> editTask(dynamic t) async {
+    final title = TextEditingController(text: t['title']);
+    String to = t['to'], priority = t['priority'] ?? 'Medium';
+    var due = DateTime.tryParse(t['due'] ?? '') ?? DateTime.now();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => AlertDialog(
+          title: const Text('Edit task'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              field(title, 'Task or order'),
+              DropdownButtonFormField<String>(
+                value: to,
+                decoration: const InputDecoration(labelText: 'Staff'),
+                items: [
+                  for (final s in staff)
+                    DropdownMenuItem<String>(value: s['id'], child: Text(s['name']))
+                ],
+                onChanged: (v) => to = v!,
+              ),
+              DropdownButtonFormField<String>(
+                value: priority,
+                decoration: const InputDecoration(labelText: 'Priority'),
+                items: [
+                  for (final p in ['Low', 'Medium', 'High'])
+                    DropdownMenuItem(value: p, child: Text(p))
+                ],
+                onChanged: (v) => priority = v!,
+              ),
+              TextButton.icon(
+                icon: const Icon(Icons.calendar_today),
+                label: Text('Due ${day(due)}'),
+                onPressed: () async {
+                  final d = await showDatePicker(
+                      context: c, initialDate: due, firstDate: DateTime(2026), lastDate: DateTime(2035));
+                  if (d != null) set(() => due = d);
+                },
+              ),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Save')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || title.text.trim().isEmpty || !mounted) return;
+    setState(() {
+      t['title'] = title.text.trim();
+      t['to'] = to;
+      t['priority'] = priority;
+      t['due'] = day(due);
+    });
+    save();
+  }
+
   Map person(String id) => staff.firstWhere((s) => s['id'] == id);
 
   Widget card(Widget child) =>
@@ -361,6 +419,29 @@ class _HomeState extends State<Home> {
             save();
           },
         ),
+        ActionChip(
+          avatar: const Icon(Icons.event, size: 16),
+          label: Text(due),
+          onPressed: () async {
+            final d = await showDatePicker(
+                context: context,
+                initialDate: DateTime.tryParse(due) ?? DateTime.now(),
+                firstDate: DateTime(2026),
+                lastDate: DateTime(2035));
+            if (d == null) return;
+            setState(() => t['due'] = day(d));
+            save();
+          },
+        ),
+        ActionChip(
+          label: Text(t['priority'] ?? 'Medium'),
+          onPressed: () {
+            const order = ['Low', 'Medium', 'High'];
+            final i = order.indexOf(t['priority'] ?? 'Medium');
+            setState(() => t['priority'] = order[(i + 1) % 3]);
+            save();
+          },
+        ),
         if (t['design'] != null)
           IconButton(
             icon: const Icon(Icons.image_outlined),
@@ -369,6 +450,11 @@ class _HomeState extends State<Home> {
                 builder: (_) => Dialog(child: Image.memory(base64Decode(t['design'])))),
           ),
         if (boss)
+          IconButton(
+            tooltip: 'Edit',
+            icon: const Icon(Icons.edit_outlined),
+            onPressed: () => editTask(t),
+          ),
           IconButton(
             icon: const Icon(Icons.delete_outline),
             onPressed: () {
