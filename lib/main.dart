@@ -27,6 +27,7 @@ List get notes => db['notes'];
 const supaUrl = 'https://jklolorvlvcpmmuievck.supabase.co';
 const supaKey = 'sb_publishable_8NJlG4HB8Q9et4NYzrtQNg_wJx8HyRr';
 String teamCode = '';
+int pending = 0; // how many sends are still running
 
 Map<String, String> get cloudHeaders => {
       'apikey': supaKey,
@@ -53,6 +54,7 @@ Future<bool> pullCloud() async {
 
 // Sends the shared data to everyone. Fails quietly when offline; local copy is kept.
 Future<void> pushCloud() async {
+  pending++;
   try {
     await http
         .patch(
@@ -61,7 +63,9 @@ Future<void> pushCloud() async {
           body: jsonEncode({'data': db}),
         )
         .timeout(const Duration(seconds: 8));
-  } catch (_) {}
+  } catch (_) {} finally {
+    pending--;
+  }
 }
 
 Future<void> save() async {
@@ -634,6 +638,45 @@ class _HomeState extends State<Home> {
   bool get boss => widget.me == null;
   String filter = 'All';
   String query = '';
+  Timer? poll;
+
+  @override
+  void initState() {
+    super.initState();
+    poll = Timer.periodic(const Duration(seconds: 5), (_) => refresh());
+  }
+
+  @override
+  void dispose() {
+    poll?.cancel();
+    super.dispose();
+  }
+
+  String taskKey(dynamic t) => '${t['title']}|${t['to']}|${t['due']}';
+
+  void popup(String msg) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 4),
+        content: Text(msg),
+      ));
+
+  // Pulls the latest shared data and shows a popup for anything new.
+  Future<void> refresh() async {
+    if (!mounted || teamCode.isEmpty || pending > 0) return;
+    final oldKeys = {for (final t in tasks) taskKey(t)};
+    final oldNotes = notes.length;
+    final ok = await pullCloud();
+    if (!ok || !mounted || pending > 0) return;
+    String? msg;
+    if (boss) {
+      if (notes.length > oldNotes) msg = '${notes.first}';
+    } else {
+      final fresh = [for (final t in tasks) if (t['to'] == widget.me['id'] && !oldKeys.contains(taskKey(t))) t];
+      if (fresh.isNotEmpty) msg = 'New task: ${fresh.first['title']}';
+    }
+    setState(() {});
+    if (msg != null) popup(msg);
+  }
 
   Future<void> addTask() async {
     if (staff.isEmpty) return say(context, 'First ask a staff member to create an account');
