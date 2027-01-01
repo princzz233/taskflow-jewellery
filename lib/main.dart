@@ -24,8 +24,50 @@ Map<String, dynamic> db = {'staff': [], 'tasks': [], 'notes': []};
 List get staff => db['staff'];
 List get tasks => db['tasks'];
 List get notes => db['notes'];
-Future<void> save() async =>
-    (await SharedPreferences.getInstance()).setString('charu', jsonEncode(db));
+const supaUrl = 'https://jklolorvlvcpmmuievck.supabase.co';
+const supaKey = 'sb_publishable_8NJlG4HB8Q9et4NYzrtQNg_wJx8HyRr';
+String teamCode = '';
+
+Map<String, String> get cloudHeaders => {
+      'apikey': supaKey,
+      'Authorization': 'Bearer $supaKey',
+      'x-team': teamCode,
+      'Content-Type': 'application/json',
+    };
+
+// Loads the shared data. Returns false if offline or the team code is wrong.
+Future<bool> pullCloud() async {
+  try {
+    final r = await http
+        .get(Uri.parse('$supaUrl/rest/v1/app?id=eq.1&select=data'), headers: cloudHeaders)
+        .timeout(const Duration(seconds: 8));
+    if (r.statusCode != 200) return false;
+    final rows = jsonDecode(r.body) as List;
+    if (rows.isEmpty) return false;
+    db = Map<String, dynamic>.from(rows.first['data'] as Map);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+// Sends the shared data to everyone. Fails quietly when offline; local copy is kept.
+Future<void> pushCloud() async {
+  try {
+    await http
+        .patch(
+          Uri.parse('$supaUrl/rest/v1/app?id=eq.1'),
+          headers: {...cloudHeaders, 'Prefer': 'return=minimal'},
+          body: jsonEncode({'data': db}),
+        )
+        .timeout(const Duration(seconds: 8));
+  } catch (_) {}
+}
+
+Future<void> save() async {
+  (await SharedPreferences.getInstance()).setString('charu', jsonEncode(db));
+  pushCloud();
+}
 
 const stages = ['Design', 'CAD', 'Casting', 'Stone setting', 'Polish', 'Ready'];
 String day(DateTime d) => d.toIso8601String().substring(0, 10);
@@ -38,8 +80,11 @@ Future<String?> pickPhoto() async {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final raw = (await SharedPreferences.getInstance()).getString('charu');
+  final prefs = await SharedPreferences.getInstance();
+  teamCode = prefs.getString('team') ?? '';
+  final raw = prefs.getString('charu');
   if (raw != null) db = jsonDecode(raw);
+  if (teamCode.isNotEmpty) await pullCloud();
   runApp(MaterialApp(
     title: 'Charu Jewels',
     debugShowCheckedModeBanner: false,
@@ -61,7 +106,7 @@ Future<void> main() async {
         ),
       ),
     ),
-    home: const Intro(),
+    home: teamCode.isEmpty ? const TeamSetup() : const Intro(),
   ));
 }
 
@@ -433,6 +478,61 @@ class _IntroState extends State<Intro> with SingleTickerProviderStateMixin {
               ),
             ),
           ]),
+        ),
+      );
+}
+
+class TeamSetup extends StatefulWidget {
+  const TeamSetup({super.key});
+  @override
+  State<TeamSetup> createState() => _TeamSetupState();
+}
+
+class _TeamSetupState extends State<TeamSetup> {
+  final code = TextEditingController();
+  bool busy = false;
+
+  Future<void> enter() async {
+    final c = code.text.trim();
+    if (c.isEmpty) return;
+    setState(() => busy = true);
+    teamCode = c;
+    final ok = await pullCloud();
+    if (!mounted) return;
+    if (!ok) {
+      teamCode = '';
+      setState(() => busy = false);
+      return say(context, 'Team code galat hai, ya internet nahi hai');
+    }
+    (await SharedPreferences.getInstance()).setString('team', c);
+    if (mounted) open(context, const Intro());
+  }
+
+  @override
+  void dispose() {
+    code.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        body: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(32),
+            child: SizedBox(
+              width: 340,
+              child: Column(children: [
+                brand(),
+                const SizedBox(height: 32),
+                field(code, 'Team code'),
+                const SizedBox(height: 8),
+                FilledButton(
+                  onPressed: busy ? null : enter,
+                  child: Text(busy ? 'Connecting...' : 'Continue'),
+                ),
+              ]),
+            ),
+          ),
         ),
       );
 }
