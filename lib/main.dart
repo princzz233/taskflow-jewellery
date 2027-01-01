@@ -4,13 +4,13 @@ import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-const blush = Color(0xFFF8E8E8);
+const blush = Color(0xFFE9E9E9);
 const ink = Color(0xFF111111);
-const rose = Color(0xFFB9878C);
-const champagne = Color(0xFFD9B978);
-const paper = Color(0xFFFBF8F6);
+const rose = Color(0xFF7A7A7A);
+const champagne = Color(0xFFBFC3C8);
+const paper = Color(0xFFF4F4F4);
 final edge = RoundedRectangleBorder(
-    borderRadius: BorderRadius.circular(20), side: const BorderSide(color: Color(0xFFEFE4E1)));
+    borderRadius: BorderRadius.circular(20), side: const BorderSide(color: Color(0xFFDCDCDC)));
 OutlineInputBorder ring(Color c) =>
     OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: c));
 
@@ -47,7 +47,7 @@ Future<void> main() async {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true, fillColor: Colors.white,
-        enabledBorder: ring(const Color(0xFFEADDD9)), focusedBorder: ring(rose),
+        enabledBorder: ring(const Color(0xFFD4D4D4)), focusedBorder: ring(rose),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
@@ -382,7 +382,7 @@ class _HomeState extends State<Home> {
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
-        gradient: const LinearGradient(colors: [ink, Color(0xFF3A2A2C)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+        gradient: const LinearGradient(colors: [ink, Color(0xFF3A3A3A)], begin: Alignment.topLeft, end: Alignment.bottomRight),
       ),
       child: Column(children: [
         const Icon(Icons.diamond_outlined, color: champagne),
