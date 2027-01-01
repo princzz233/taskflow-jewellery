@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:math' as math;
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -82,7 +84,7 @@ class Sparkles extends StatefulWidget {
 }
 
 class _SparklesState extends State<Sparkles> {
-  static const url = 'https://raw.githubusercontent.com/princzz233/taskflow-jewellery/main/bg.webp';
+  static const url = 'https://raw.githubusercontent.com/princzz233/taskflow-jewellery/main/bg_hd.webp';
 
   @override
   Widget build(BuildContext context) => ColoredBox(
@@ -113,6 +115,148 @@ void open(BuildContext context, Widget page) => Navigator.pushReplacement(
 
 void say(BuildContext context, String text) =>
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+
+// A slowly rotating sphere made of dots, like the reference video.
+class OrbPainter extends CustomPainter {
+  final Animation<double> t;
+  OrbPainter(this.t) : super(repaint: t);
+
+  static const palette = [Color(0xFFD9B978), Colors.white, Color(0xFFBFC3C8), Color(0xFF9B7BFF)];
+
+  static final List<List<double>> pts = _make();
+  static List<List<double>> _make() {
+    final r = <List<double>>[];
+    const n = 900;
+    for (var i = 0; i < n; i++) {
+      final y = 1 - 2 * (i + 0.5) / n;
+      final rad = math.sqrt(1 - y * y);
+      final th = math.pi * (1 + math.sqrt(5)) * i;
+      r.add([math.cos(th) * rad, y, math.sin(th) * rad]);
+    }
+    return r;
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cx = size.width / 2, cy = size.height / 2;
+    final r = size.shortestSide * 0.42;
+    final a = t.value * 2 * math.pi;
+    final ca = math.cos(a), sa = math.sin(a);
+    const tilt = 0.35;
+    final ct = math.cos(tilt), st = math.sin(tilt);
+    for (var i = 0; i < pts.length; i++) {
+      final p = pts[i];
+      final x1 = p[0] * ca + p[2] * sa;
+      final z1 = -p[0] * sa + p[2] * ca;
+      final y2 = p[1] * ct - z1 * st;
+      final z2 = p[1] * st + z1 * ct;
+      final depth = (z2 + 1) / 2;
+      canvas.drawCircle(
+        Offset(cx + x1 * r, cy + y2 * r),
+        1.0 + 1.6 * depth,
+        Paint()..color = palette[i % palette.length].withOpacity(0.2 + 0.8 * depth),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(OrbPainter old) => false;
+}
+
+class Orb extends StatefulWidget {
+  final double size;
+  const Orb({super.key, this.size = 200});
+  @override
+  State<Orb> createState() => _OrbState();
+}
+
+class _OrbState extends State<Orb> with SingleTickerProviderStateMixin {
+  late final AnimationController c =
+      AnimationController(vsync: this, duration: const Duration(seconds: 24))..repeat();
+
+  @override
+  void dispose() {
+    c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: widget.size,
+        height: widget.size,
+        child: CustomPaint(painter: OrbPainter(c)),
+      );
+}
+
+class FlipDigit extends StatelessWidget {
+  final String d;
+  const FlipDigit(this.d, {super.key});
+  @override
+  Widget build(BuildContext context) => AnimatedSwitcher(
+        duration: const Duration(milliseconds: 450),
+        transitionBuilder: (child, anim) => RotationTransition(
+          turns: Tween<double>(begin: 0.5, end: 0.0).animate(anim),
+          child: FadeTransition(opacity: anim, child: child),
+        ),
+        child: Container(
+          key: ValueKey(d),
+          width: 56,
+          height: 80,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: const Color(0xFF111111),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: const Color(0x33FFFFFF)),
+          ),
+          child: Text(d, style: const TextStyle(fontSize: 52, fontWeight: FontWeight.w300, color: Colors.white)),
+        ),
+      );
+}
+
+class FlipClock extends StatefulWidget {
+  const FlipClock({super.key});
+  @override
+  State<FlipClock> createState() => _FlipClockState();
+}
+
+class _FlipClockState extends State<FlipClock> {
+  late Timer timer;
+  @override
+  void initState() {
+    super.initState();
+    timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final n = DateTime.now();
+    final h = n.hour.toString().padLeft(2, '0');
+    final m = n.minute.toString().padLeft(2, '0');
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 18),
+      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        FlipDigit(h[0]),
+        const SizedBox(width: 4),
+        FlipDigit(h[1]),
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 10),
+          child: Text(':', style: TextStyle(color: Color(0xFFBFC3C8), fontSize: 36)),
+        ),
+        FlipDigit(m[0]),
+        const SizedBox(width: 4),
+        FlipDigit(m[1]),
+      ]),
+    );
+  }
+}
 
 class Login extends StatefulWidget {
   const Login({super.key});
@@ -169,6 +313,8 @@ class _LoginState extends State<Login> {
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(color: const Color(0xCC111111), borderRadius: BorderRadius.circular(28)),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const Orb(size: 170),
+                const SizedBox(height: 8),
                 brand(),
                 const SizedBox(height: 32),
                 if (signup) ...[
@@ -493,6 +639,7 @@ class _HomeState extends State<Home> {
     }).toList();
     final pages = <List<Widget>>[
       [
+        const FlipClock(),
         banner(mine),
         TextField(
           onChanged: (v) => setState(() => query = v),
@@ -587,6 +734,9 @@ class _GoldPageState extends State<GoldPage> {
   final weight = TextEditingController();
   final making = TextEditingController(text: '12');
   final shop = TextEditingController(text: '${db['rate'] ?? ''}');
+  final duty = TextEditingController(text: '${db['duty'] ?? 6}');
+  double get dutyPct => (db['duty'] as num?)?.toDouble() ?? 6;
+  String get dutyText => '${dutyPct.toStringAsFixed(dutyPct % 1 == 0 ? 0 : 1)}%';
 
   @override
   void initState() {
@@ -628,7 +778,7 @@ class _GoldPageState extends State<GoldPage> {
   @override
   Widget build(BuildContext context) {
     final rate = (db['rate'] as num?)?.toDouble();
-    final used = rate ?? (world == null ? null : world! * 22 / 24);
+    final used = rate ?? (world == null ? null : world! * 22 / 24 * (1 + dutyPct / 100));
     final gold = (double.tryParse(weight.text) ?? 0) * (used ?? 0);
     final charge = gold * (double.tryParse(making.text) ?? 0) / 100;
     final gst = (gold + charge) * 0.03;
@@ -639,18 +789,22 @@ class _GoldPageState extends State<GoldPage> {
           subtitle: Text('$status\nWithout import duty and GST. Not the shop rate.'),
           trailing: IconButton(icon: const Icon(Icons.refresh), onPressed: load),
         ),
-        if (world != null) line('24K', money(world! * 10)),
-        if (world != null) line('22K', money(world! * 10 * 22 / 24)),
+        if (world != null) line('24K per 10 g, with $dutyText duty + 3% GST', money(world! * 10 * (1 + dutyPct / 100) * 1.03)),
+        if (world != null) line('22K per 10 g, with $dutyText duty + 3% GST', money(world! * 10 * 22 / 24 * (1 + dutyPct / 100) * 1.03)),
       ])),
       Card(elevation: 0, shape: edge, color: const Color(0x331A1A1A), child: Column(children: [
         line("Today's shop rate (1 g)", rate == null ? 'Not set' : money(rate)),
         if (widget.boss) number(shop, 'Set shop rate per gram'),
+        if (widget.boss) number(duty, 'Import duty % (default 6)'),
         if (widget.boss)
           TextButton(
             onPressed: () {
               final v = double.tryParse(shop.text);
               if (v == null) return;
-              setState(() => db['rate'] = v);
+              setState(() {
+                db['rate'] = v;
+                db['duty'] = double.tryParse(duty.text) ?? 6;
+              });
               save();
             },
             child: const Text('Save rate'),
@@ -717,7 +871,7 @@ class _WelcomeState extends State<Welcome> with SingleTickerProviderStateMixin {
                   opacity: a,
                   child: Transform.scale(
                     scale: 0.8 + 0.2 * a,
-                    child: const Icon(Icons.diamond_outlined, color: champagne, size: 44),
+                    child: const Orb(size: 120),
                   ),
                 ),
                 const SizedBox(height: 24),
