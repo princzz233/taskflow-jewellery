@@ -123,6 +123,7 @@ class _LoginState extends State<Login> {
   final name = TextEditingController(), role = TextEditingController();
   bool signup = false;
   String? photo;
+  String honorific = 'Mr';
 
   Future<void> pick() async {
     final p = await pickPhoto();
@@ -140,18 +141,18 @@ class _LoginState extends State<Login> {
       }
       final me = {
         'id': user, 'pass': pass.text, 'name': name.text.trim(),
-        'role': role.text.trim(), 'photo': photo,
+        'role': role.text.trim(), 'photo': photo, 'title': honorific,
       };
       staff.add(me);
       notes.insert(0, '${me['name']} joined the team');
       await save();
-      if (mounted) open(context, Home(me: me));
+      if (mounted) open(context, Welcome(line: '${me['title']} ${me['name']}', next: Home(me: me)));
     } else if (user == 'manager' && pass.text == (db['boss'] ?? '1234')) {
-      open(context, const Home());
+      open(context, const Welcome(line: 'Welcome, Manager', next: Home()));
     } else {
       final found = staff.where((s) => s['id'] == user && s['pass'] == pass.text);
       if (found.isEmpty) return say(context, 'Wrong ID or password');
-      open(context, Home(me: found.first));
+      open(context, Welcome(line: '${found.first['title'] ?? ''} ${found.first['name']}'.trim(), next: Home(me: found.first)));
     }
   }
 
@@ -173,6 +174,13 @@ class _LoginState extends State<Login> {
                   TextButton(onPressed: pick, child: const Text('Add profile photo')),
                   field(name, 'Your name'),
                   field(role, 'Your role in the team'),
+                  DropdownButtonFormField<String>(
+                    value: honorific,
+                    decoration: const InputDecoration(labelText: 'Title'),
+                    items: [for (final h in ['Mr', 'Mrs', 'Ms']) DropdownMenuItem(value: h, child: Text(h))],
+                    onChanged: (v) => setState(() => honorific = v!),
+                  ),
+                  const SizedBox(height: 10),
                 ],
                 field(id, 'ID'),
                 field(pass, 'Password', hide: true),
@@ -630,4 +638,81 @@ class _GoldPageState extends State<GoldPage> {
       ])),
     ]);
   }
+}
+
+class Welcome extends StatefulWidget {
+  final String line;
+  final Widget next;
+  const Welcome({super.key, required this.line, required this.next});
+  @override
+  State<Welcome> createState() => _WelcomeState();
+}
+
+class _WelcomeState extends State<Welcome> with SingleTickerProviderStateMixin {
+  late final AnimationController c =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 3000))..forward();
+
+  @override
+  void initState() {
+    super.initState();
+    Future.delayed(const Duration(milliseconds: 3400), () {
+      if (!mounted) return;
+      Navigator.pushReplacement(
+        context,
+        PageRouteBuilder(
+          transitionDuration: const Duration(milliseconds: 600),
+          pageBuilder: (_, __, ___) => widget.next,
+          transitionsBuilder: (_, a, __, child) => FadeTransition(opacity: a, child: child),
+        ),
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: ink,
+        body: Center(
+          child: AnimatedBuilder(
+            animation: c,
+            builder: (_, __) {
+              final a = Curves.easeOutCubic.transform(c.value.clamp(0.0, 1.0));
+              final n = Curves.easeOutCubic.transform(((c.value - 0.45) / 0.55).clamp(0.0, 1.0));
+              return Column(mainAxisSize: MainAxisSize.min, children: [
+                Opacity(
+                  opacity: a,
+                  child: Transform.scale(
+                    scale: 0.8 + 0.2 * a,
+                    child: const Icon(Icons.diamond_outlined, color: champagne, size: 44),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                Opacity(
+                  opacity: a,
+                  child: const Text('WELCOME',
+                      style: TextStyle(color: champagne, fontSize: 14, letterSpacing: 10)),
+                ),
+                const SizedBox(height: 14),
+                Opacity(
+                  opacity: n,
+                  child: Transform.translate(
+                    offset: Offset(0, 24 * (1 - n)),
+                    child: Text(
+                      widget.line,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                          color: Colors.white, fontSize: 32, fontWeight: FontWeight.w300, letterSpacing: 2),
+                    ),
+                  ),
+                ),
+              ]);
+            },
+          ),
+        ),
+      );
 }
